@@ -4,7 +4,7 @@
 
 ## 论文
 
-[《小奇模数下素数幂分布的显式误差界》PDF](output/pdf/explicit-prime-power-bounds.pdf) · [Typst 源稿](paper/paper.typ)
+[《小奇模数下素数幂分布的显式误差界》PDF](output/pdf/explicit-prime-power-bounds.pdf)
 
 论文由 fchvvjchvccj-cmyk 署名，给出五条误差界的数学推导，说明所用解析前提和适用区间。正文引文可跳到文末对应条目，文末条目可打开来源。
 
@@ -38,13 +38,5 @@ $$
 
 - [Lean 源码](lean/)包括五项候选证明、条件归约和有限区间核验程序。候选证明使用 Lean 4.36.0，部分模块还依赖上游的解析引理与计算数据。按表中范围解读各项核验结果。[上游仓库](https://github.com/CGandGameEngineLearner/goldbach-proofs)
 - [命题快照](docs/candidates-2026-12-06.md)和[研究记录](docs/worklog/)保留各项任务的范围、计算方法与验证记录。[原工作区说明](docs/workspace/README.md)
-- [论文目录](paper/)包含 Typst 源稿、分节源文件、构建脚本和数值复算程序。编辑过程中的辅助脚本存放在[论文工作记录目录](paper/workbench/)。
+- [数值复算程序](paper/check_bounds.py)用于复核论文中的误差界。
 - [项目工具](tools/goldbach.py)和[上游许可](licenses/upstream-Apache-2.0.txt)随项目留档。
-
-## 复编论文
-
-安装 Typst 和 Libertinus Serif、Noto Serif SC、Noto Sans SC 字体，在仓库根目录运行以下命令。
-
-```shell
-typst compile paper/paper.typ output/pdf/explicit-prime-power-bounds.pdf
-```
