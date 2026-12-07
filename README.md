@@ -40,3 +40,7 @@ $$
 - [命题快照](docs/candidates-2026-12-06.md)和[研究记录](docs/worklog/)保留各项任务的范围、计算方法与验证记录。[原工作区说明](docs/workspace/README.md)
 - [数值复算程序](paper/check_bounds.py)用于复核论文中的误差界。
 - [项目工具](tools/goldbach.py)和[上游许可](licenses/upstream-Apache-2.0.txt)随项目留档。
+
+## 许可证
+
+本仓库的原创内容采用 [MIT 许可证](LICENSE)。随仓库分发的第三方内容适用各自的许可，其中 `tools/goldbach.py` 适用 [Apache-2.0](licenses/upstream-Apache-2.0.txt)。
