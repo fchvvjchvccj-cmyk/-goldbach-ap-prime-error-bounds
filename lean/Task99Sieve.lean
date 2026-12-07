@@ -2,12 +2,55 @@ import Task99Grid
 
 namespace GoldbachResearch.Task99
 
-/-- 把分段内每个 p 的倍数标上一个素因子。段首之前的倍数跳过。 -/
-private def markMultiples (base p : ℕ) : ℕ → ℕ → Array ℕ → Array ℕ
-  | 0, _, arr => arr
-  | count + 1, t, arr =>
-    let marked := if base ≤ p * t then arr.setIfInBounds (p * t - base) p else arr
-    markMultiples base p count (t + 1) marked
+private theorem trialFactor_eq (n : ℕ) : trialFactor n = n.minFac := by
+  have aux (fuel k : ℕ) (h : n.sqrt < k + fuel) :
+      trialOdd n fuel k = Nat.minFacAux n k := by
+    induction fuel generalizing k with
+    | zero =>
+      have hk : n < k*k := by
+        by_contra! hsq
+        have := Nat.le_sqrt.mpr hsq
+        omega
+      rw [trialOdd, Nat.minFacAux, ite_eq_left hk]
+    | succ fuel ih =>
+      rw [trialOdd, Nat.minFacAux]
+      split
+      · rfl
+      · split
+        · rfl
+        · exact ih _ (by omega)
+  unfold trialFactor Nat.minFac
+  split
+  · rfl
+  · exact aux _ _ (by omega)
+
+private theorem purePower_iff {p : ℕ} (hp : 1 < p) (n : ℕ) (hn : 0 < n) :
+    purePower p n = true ↔ ∃ k : ℕ, p ^ k = n := by
+  induction n using Nat.strong_induction_on with
+  | ind n ih =>
+    rw [purePower]
+    split
+    · rename_i he
+      exact ⟨fun _ => ⟨0, by simp [he]⟩, fun _ => rfl⟩
+    · rename_i he
+      split
+      · rename_i hd
+        rw [ih (n/p) (Nat.div_lt_self hn hp) (Nat.div_pos (Nat.le_of_dvd hn hd.2.2) (by omega))]
+        constructor
+        · rintro ⟨k, hk⟩
+          exact ⟨k+1, by rw [pow_succ, hk, Nat.div_mul_cancel hd.2.2]⟩
+        · rintro ⟨k, rfl⟩
+          cases k with
+          | zero => simp at he
+          | succ k => exact ⟨k, by rw [pow_succ, Nat.mul_div_cancel _ (by omega)]⟩
+      · rename_i hd
+        constructor
+        · intro impossible
+          contradiction
+        · rintro ⟨k, rfl⟩
+          cases k with
+          | zero => simp at he
+          | succ k => exact (hd ⟨hn, hp, by simp [pow_succ]⟩).elim
 
 private theorem size_markMultiples (base p count t : ℕ) (arr : Array ℕ) :
     (markMultiples base p count t arr).size = arr.size := by
@@ -44,12 +87,7 @@ private theorem lookup_markMultiples {base p n : ℕ} (hp : 0 < p) (hn : base �
         omega
       · simp [hd]
 
-private def markPrime (base size p : ℕ) (arr : Array ℕ) : Array ℕ :=
-  let first := max p (base / p)
-  let stop := (base + size - 1) / p + 1
-  markMultiples base p (stop - first) first arr
-
-private theorem lookup_markPrime {base size p n : ℕ} (hp : 0 < p)
+theorem lookup_markPrime {base size p n : ℕ} (hp : 0 < p)
     (hn : base ≤ n) (hend : n < base + size) (arr : Array ℕ) (hs : arr.size = size) :
     (markPrime base size p arr)[n - base]? =
       if p ∣ n ∧ p * p ≤ n then some p else arr[n - base]? := by
@@ -61,16 +99,18 @@ private theorem lookup_markPrime {base size p n : ℕ} (hp : 0 < p)
   split <;> split <;> simp_all
   omega
 
-private def sieveDivisors (base size : ℕ) : ℕ → Array ℕ
-  | 0 => Array.replicate size 0
-  | k + 1 =>
-    let prev := sieveDivisors base size k
-    if (k + 1).Prime then markPrime base size (k + 1) prev else prev
+private theorem sieve_zero (base size : ℕ) :
+    sieveDivisors base size 0 = Array.replicate size 0 := rfl
+
+private theorem sieve_succ (base size k : ℕ) :
+    sieveDivisors base size (k+1) =
+      (if 1 < k+1 ∧ trialFactor (k+1) = k+1 then
+        markPrime base size (k+1) (sieveDivisors base size k) else sieveDivisors base size k) := rfl
 
 private theorem size_sieveDivisors (base size k : ℕ) : (sieveDivisors base size k).size = size := by
   induction k with
-  | zero => simp [sieveDivisors]
-  | succ k ih => simp only [sieveDivisors]; split <;> simp [markPrime, size_markMultiples, ih]
+  | zero => simp [sieve_zero]
+  | succ k ih => rw [sieve_succ]; split <;> simp [markPrime, size_markMultiples, ih]
 
 /-- 每个已标出的数有真实素因子；未标出的数排除了所有已处理的小素因子。 -/
 private theorem sieveDivisors_spec {base size n : ℕ} (hn : base ≤ n) (hend : n < base + size)
@@ -81,11 +121,15 @@ private theorem sieveDivisors_spec {base size n : ℕ} (hn : base ≤ n) (hend :
   induction k with
   | zero =>
     have hj : n - base < size := by omega
-    simp [sieveDivisors, hj]
+    simp [sieve_zero, hj]
     intro r hr he
     exact (hr.ne_zero he).elim
   | succ k ih =>
-    simp only [sieveDivisors]
+    have hp : (1 < k+1 ∧ trialFactor (k+1) = k+1) ↔ (k+1).Prime := by
+      rw [trialFactor_eq]
+      exact Nat.prime_def_minFac.symm
+    rw [sieve_succ]
+    simp only [hp]
     split
     · rename_i hp
       rw [lookup_markPrime (by omega) hn hend _ (size_sieveDivisors _ _ _)]
@@ -102,25 +146,21 @@ private theorem sieveDivisors_spec {base size n : ℕ} (hn : base ≤ n) (hend :
       have hne : r ≠ k + 1 := fun he => hnp (he ▸ hr)
       exact ih.2 hz r hr (by omega) hsq hd
 
-private def decodeFactor (p n : ℕ) : ℕ :=
-  if n ≤ 1 then 1 else if p = 0 then n else if p ^ Nat.log p n = n then p else 1
-
 private theorem decode_prime_dvd {p n : ℕ} (hp : p.Prime) (hd : p ∣ n) (hn : 1 < n) :
     decodeFactor p n = factor n := by
   rw [factor_eq, decodeFactor, ite_eq_right (by omega), ite_eq_right hp.ne_zero]
+  have test := purePower_iff hp.one_lt n (by omega)
   by_cases hpow : IsPrimePow n
   · obtain ⟨r, k, hr, hk, he⟩ := (isPrimePow_nat_iff n).mp hpow
     have hpr := (Nat.prime_dvd_prime_iff_eq hp hr).mp (hp.dvd_of_dvd_pow (he ▸ hd))
     subst r
-    rw [ite_eq_left hpow, ← he, Nat.log_pow hp.one_lt, ite_eq_left rfl, hp.pow_minFac hk.ne']
-  · have he : p ^ Nat.log p n ≠ n := by
-      intro he
-      apply hpow
-      refine (isPrimePow_nat_iff n).mpr ⟨p, Nat.log p n, hp, ?_, he⟩
-      by_contra! hz
-      simp [Nat.eq_zero_of_le_zero hz] at he
-      omega
-    simp [hpow, he]
+    rw [ite_eq_left hpow, ite_eq_left (test.mpr ⟨k, he⟩), ← he, hp.pow_minFac hk.ne']
+  · have he : ¬ ∃ k : ℕ, p ^ k = n := by
+      rintro ⟨k, he⟩
+      cases k with
+      | zero => simp_all
+      | succ k => exact hpow ((isPrimePow_nat_iff n).mpr ⟨p, k+1, hp, by omega, he⟩)
+    rw [ite_eq_right (he ∘ test.mp), ite_eq_right hpow]
 
 private theorem decode_sieve {base size n : ℕ} (hn : base ≤ n) (hend : n < base + size) :
     decodeFactor (((sieveDivisors base size (base + size - 1).sqrt)[n - base]?).getD 0) n =
@@ -137,6 +177,20 @@ private theorem decode_sieve {base size n : ℕ} (hn : base ≤ n) (hend : n < b
         (by simpa [sq] using hsq) (Nat.minFac_dvd n)
     simp [decodeFactor, hz, hsmall, factor, hprime.minFac_eq]
   · exact decode_prime_dvd hp hd (by omega)
+
+theorem directWeight_eq (n : ℕ) : directWeight n = factor n := by
+  by_cases h : n ≤ 1
+  · simp [directWeight, decodeFactor, factor, h]
+  · rw [directWeight, trialFactor_eq]
+    exact decode_prime_dvd (Nat.minFac_prime (by omega)) (Nat.minFac_dvd n) (by omega)
+
+theorem blockWeight_eq (base size n : ℕ) :
+    blockWeight base size (sieveDivisors base size (base+size-1).sqrt) n = factor n := by
+  unfold blockWeight
+  split
+  · rename_i h
+    exact decode_sieve h.1 h.2
+  · exact directWeight_eq n
 
 /-- 一段只建一次权重表，全部模数和剩余类都可共用。 -/
 def sieveWeights (base size : ℕ) : Array ℕ :=

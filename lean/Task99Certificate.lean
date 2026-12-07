@@ -1,3 +1,4 @@
+import Task99Arithmetic
 import Mathlib.NumberTheory.ArithmeticFunction.VonMangoldt
 import Mathlib.Data.Nat.Totient
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -46,12 +47,6 @@ theorem log_factor (n : ℕ) :
     Real.log (factor n : ℝ) = ArithmeticFunction.vonMangoldt n := by
   rw [ArithmeticFunction.vonMangoldt_apply]
   by_cases h : IsPrimePow n <;> simp [factor_eq, h]
-
-/-- 用一个二进制指数和两个整数尾数包住剩余类的精确乘积。 -/
-structure ProductBox where
-  lower : ℕ
-  upper : ℕ
-  exponent : ℕ
 
 def ProductBox.contains (b : ProductBox) (p : ℕ) : Prop :=
   0 < b.lower ∧ b.lower * 2 ^ b.exponent ≤ p ∧ p ≤ b.upper * 2 ^ b.exponent
@@ -129,12 +124,6 @@ theorem classProduct_between {q a u n : ℕ} (hu : u % q = a % q) (hun : u ≤ n
       have := Nat.le_of_dvd (by omega : 0 < k + 1 - u) hd
       omega
 
-private abbrev scale : ℕ := 10000000000
-private abbrev scaledRadius : ℕ := 17450000000
-
-def ProductBox.logLower (b : ProductBox) : ℕ := (b.lower.log2 + b.exponent) * 6931471803
-def ProductBox.logUpper (b : ProductBox) : ℕ := (b.upper.log2 + b.exponent + 1) * 6931471808
-
 theorem ProductBox.log_bounds {b : ProductBox} {p : ℕ} (h : b.contains p) :
     (b.logLower : ℝ) ≤ scale * Real.log (p : ℝ) ∧
     scale * Real.log (p : ℝ) ≤ (b.logUpper : ℝ) := by
@@ -174,11 +163,8 @@ theorem ProductBox.log_bounds {b : ProductBox} {p : ℕ} (h : b.contains p) :
     norm_num [scale] at *
     linarith
 
-/-- 用右端乘积的上界检查左端的正偏差，用左端乘积的下界检查右端的负偏差。 -/
 def ProductBox.windowOK (left right : ProductBox) (d l r : ℕ) : Bool :=
-  let radius := (scaledRadius * d) ^ 2
-  decide ((right.logUpper * d - l * scale) ^ 2 ≤ radius * l ∧
-    (r * scale - left.logLower * d) ^ 2 ≤ radius * r)
+  massWindowOK left.logLower right.logUpper d l r
 
 def ProductBox.segmentOK (b : ProductBox) (d l r : ℕ) : Bool := b.windowOK b d l r
 
@@ -191,38 +177,27 @@ private theorem le_of_diff_sq {a b c n : ℕ} (h : (a - b) ^ 2 ≤ c ^ 2 * n) :
   have hd : (0 : ℝ) ≤ a - (b : ℝ) := sub_nonneg.mpr (by exact_mod_cast (by omega : b ≤ a))
   linarith only [(sq_le_sq₀ hd (by positivity : (0 : ℝ) ≤ c * Real.sqrt n)).mp hs]
 
-/-- 两端精确乘积夹住区间内的乘积时，通过一次端点检查即可覆盖整个闭区间。 -/
-theorem ProductBox.bound_between {left right : ProductBox} {lo p hi d l n r : ℕ}
-    (hleft : left.contains lo) (hright : right.contains hi) (hlp : lo ≤ p) (hpr : p ≤ hi)
-    (hd : 0 < d) (hl : l ≤ n) (hr : n ≤ r) (hc : left.windowOK right d l r = true) :
-    |Real.log (p : ℝ) - (n : ℝ) / d| ≤ 1.745 * Real.sqrt (n : ℝ) := by
+/-- 两种累计方式共用整数平方判据，非负性同时覆盖窗口很靠近原点的情形。 -/
+theorem massWindow_sound {s : ℝ} {lower upper d l n r : ℕ} (hlog : 0 ≤ s)
+    (hlo : (lower : ℝ) ≤ 10000000000 * s) (hhi : 10000000000 * s ≤ (upper : ℝ))
+    (hd : 0 < d) (hl : l ≤ n) (hr : n ≤ r) (hc : massWindowOK lower upper d l r = true) :
+    |s - (n : ℝ) / d| ≤ 1.745 * Real.sqrt (n : ℝ) := by
   obtain ⟨hu, hv⟩ := of_decide_eq_true hc
-  have hposLo : 0 < lo := (Nat.mul_pos hleft.1 (by positivity)).trans_le hleft.2.1
-  have hpos : 0 < p := hposLo.trans_le hlp
-  have hlo := (log_bounds hleft).1.trans (mul_le_mul_of_nonneg_left
-    (Real.log_le_log (x := (lo : ℝ)) (y := (p : ℝ)) (by exact_mod_cast hposLo)
-      (by exact_mod_cast hlp)) (by positivity))
-  have hhi := (mul_le_mul_of_nonneg_left
-    (Real.log_le_log (x := (p : ℝ)) (y := (hi : ℝ)) (by exact_mod_cast hpos)
-      (by exact_mod_cast hpr)) (by positivity)).trans
-      (log_bounds hright).2
-  norm_num [scale] at hlo hhi
   have hdR : 0 < (d : ℝ) := by exact_mod_cast hd
-  have hlog := Real.log_nonneg (by exact_mod_cast hpos : (1 : ℝ) ≤ p)
   have huR := le_of_diff_sq hu
   have hvR := le_of_diff_sq hv
   norm_num [scale, scaledRadius] at huR hvR
-  have hupper : Real.log (p : ℝ) - 1.745 * Real.sqrt l ≤ (l : ℝ) / d := by
+  have hupper : s - 1.745 * Real.sqrt l ≤ (l : ℝ) / d := by
     apply (le_div_iff₀ hdR).2
     nlinarith only [huR, mul_le_mul_of_nonneg_right hhi hdR.le]
-  have hlower : (r : ℝ) / d ≤ Real.log (p : ℝ) + 1.745 * Real.sqrt r := by
+  have hlower : (r : ℝ) / d ≤ s + 1.745 * Real.sqrt r := by
     apply (div_le_iff₀ hdR).2
     nlinarith only [hvR, mul_le_mul_of_nonneg_right hlo hdR.le]
   have hln : (l : ℝ) ≤ n := by exact_mod_cast hl
   have hnr : (n : ℝ) ≤ r := by exact_mod_cast hr
   apply abs_le.mpr
   constructor
-  · suffices hn : (n : ℝ) ≤ (Real.log (p : ℝ) + 1.745 * Real.sqrt n) * d by
+  · suffices hn : (n : ℝ) ≤ (s + 1.745 * Real.sqrt n) * d by
       linarith only [(div_le_iff₀ hdR).mpr hn]
     have hnsq := Real.sq_sqrt (n.cast_nonneg (α := ℝ))
     by_cases hsmall : Real.sqrt n ≤ 1.745 * d
@@ -233,6 +208,19 @@ theorem ProductBox.bound_between {left right : ProductBox} {lo p hi d l n r : �
       nlinarith only [hnsq, Real.sq_sqrt (r.cast_nonneg (α := ℝ)), (div_le_iff₀ hdR).mp hlower,
         mul_nonneg (sub_nonneg.mpr (Real.sqrt_le_sqrt hnr)) hdiff]
   · linarith only [hupper, div_le_div_of_nonneg_right hln hdR.le, Real.sqrt_le_sqrt hln]
+
+/-- 两端精确乘积夹住区间内的乘积时，通过一次端点检查即可覆盖整个闭区间。 -/
+theorem ProductBox.bound_between {left right : ProductBox} {lo p hi d l n r : ℕ}
+    (hleft : left.contains lo) (hright : right.contains hi) (hlp : lo ≤ p) (hpr : p ≤ hi)
+    (hd : 0 < d) (hl : l ≤ n) (hr : n ≤ r) (hc : left.windowOK right d l r = true) :
+    |Real.log (p : ℝ) - (n : ℝ) / d| ≤ 1.745 * Real.sqrt (n : ℝ) := by
+  have hposLo : 0 < lo := (Nat.mul_pos hleft.1 (by positivity)).trans_le hleft.2.1
+  have hpos : 0 < p := hposLo.trans_le hlp
+  apply massWindow_sound (Real.log_nonneg (by exact_mod_cast hpos : (1 : ℝ) ≤ p)) _ _ hd hl hr hc
+  · exact (log_bounds hleft).1.trans (mul_le_mul_of_nonneg_left (Real.log_le_log
+      (by exact_mod_cast hposLo) (by exact_mod_cast hlp)) (by positivity))
+  · exact (mul_le_mul_of_nonneg_left (Real.log_le_log (by exact_mod_cast hpos)
+      (by exact_mod_cast hpr)) (by positivity)).trans (log_bounds hright).2
 
 theorem ProductBox.bound_inside {b : ProductBox} {p d l n r : ℕ} (hp : b.contains p)
     (hd : 0 < d) (hl : l ≤ n) (hr : n ≤ r) (hc : b.segmentOK d l r = true) :
